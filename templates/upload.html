@@ -1,0 +1,229 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>账单整理 · 上传</title>
+<style>
+  :root {
+    --bg: #f5f6f8;
+    --card: #ffffff;
+    --line: #e3e6ec;
+    --text: #1a2028;
+    --muted: #6b7480;
+    --brand: #1f6feb;
+    --brand-dark: #1657bd;
+    --ok: #1a7f37;
+    --warn: #b42318;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    background: var(--bg);
+    color: var(--text);
+    font: 15px/1.6 -apple-system, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
+    min-height: 100vh;
+    padding: 40px 16px 60px;
+  }
+  .wrap { max-width: 760px; margin: 0 auto; }
+  .head { margin-bottom: 24px; }
+  .head h1 { font-size: 24px; margin: 0 0 6px; letter-spacing: .3px; }
+  .head p { margin: 0; color: var(--muted); font-size: 14px; }
+  .card {
+    background: var(--card);
+    border: 1px solid var(--line);
+    border-radius: 14px;
+    padding: 24px;
+    box-shadow: 0 1px 2px rgba(16, 24, 40, .04);
+  }
+  .error {
+    background: #fef3f2;
+    border: 1px solid #fecdca;
+    color: var(--warn);
+    border-radius: 10px;
+    padding: 12px 14px;
+    font-size: 14px;
+    margin-bottom: 18px;
+    word-break: break-all;
+  }
+  .drop {
+    border: 2px dashed #cbd3e1;
+    border-radius: 12px;
+    padding: 34px 20px;
+    text-align: center;
+    cursor: pointer;
+    transition: .18s;
+    background: #fbfcfe;
+  }
+  .drop:hover, .drop.dragging { border-color: var(--brand); background: #f2f7ff; }
+  .drop .icon { font-size: 30px; line-height: 1; margin-bottom: 10px; }
+  .drop strong { color: var(--brand); }
+  .drop .hint { color: var(--muted); font-size: 13px; margin-top: 6px; }
+  .files { margin-top: 16px; display: none; }
+  .files.show { display: block; }
+  .file {
+    display: flex; align-items: center; gap: 10px;
+    padding: 10px 12px; border: 1px solid var(--line);
+    border-radius: 10px; margin-bottom: 8px; background: #fff;
+    font-size: 14px;
+  }
+  .file .name { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .file .size { color: var(--muted); font-size: 12px; }
+  .file .rm {
+    border: 0; background: #f4f5f7; color: var(--muted);
+    width: 26px; height: 26px; border-radius: 50%; cursor: pointer; font-size: 15px; line-height: 1;
+  }
+  .file .rm:hover { background: #fee4e2; color: var(--warn); }
+  .row { display: flex; gap: 14px; margin-top: 22px; flex-wrap: wrap; }
+  .field { flex: 1; min-width: 180px; }
+  .field label { display: block; font-size: 13px; color: var(--muted); margin-bottom: 6px; }
+  .field input {
+    width: 100%; padding: 10px 12px; border: 1px solid var(--line);
+    border-radius: 9px; font-size: 14px; color: var(--text); background: #fff;
+    font-family: inherit;
+  }
+  .field input:focus { outline: 2px solid #cfe0ff; border-color: var(--brand); }
+  .tip { font-size: 12px; color: var(--muted); margin-top: 8px; }
+  .submit {
+    width: 100%; margin-top: 24px; padding: 13px 16px;
+    background: var(--brand); color: #fff; border: 0; border-radius: 10px;
+    font-size: 16px; font-weight: 600; cursor: pointer; font-family: inherit;
+    transition: .18s;
+  }
+  .submit:hover:not(:disabled) { background: var(--brand-dark); }
+  .submit:disabled { background: #c4cdda; cursor: not-allowed; }
+  .rules {
+    margin-top: 22px; padding-top: 18px; border-top: 1px solid var(--line);
+    font-size: 13px; color: var(--muted);
+  }
+  .rules b { color: var(--text); display: block; margin-bottom: 6px; font-size: 13px; }
+  .rules ol { margin: 0; padding-left: 18px; }
+  .rules li { margin-bottom: 3px; }
+  .mask {
+    position: fixed; inset: 0; background: rgba(15, 23, 42, .55);
+    display: none; align-items: center; justify-content: center; z-index: 10;
+  }
+  .mask.show { display: flex; }
+  .mask .box {
+    background: #fff; border-radius: 14px; padding: 26px 34px; text-align: center;
+    font-size: 14px; color: var(--muted);
+  }
+  .spinner {
+    width: 30px; height: 30px; margin: 0 auto 14px;
+    border: 3px solid #e3e6ec; border-top-color: var(--brand);
+    border-radius: 50%; animation: spin .8s linear infinite;
+  }
+  @keyframes spin { to { transform: rotate(360deg); } }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="head">
+    <h1>消费账单整理</h1>
+    <p>上传微信支付、美团、京东、淘宝、1688 导出的账单，自动去重、剔除退款与收入，生成消费清单工作簿。</p>
+  </div>
+
+  <form class="card" id="form" method="post" action="/process" enctype="multipart/form-data">
+    {% if error %}<div class="error">{{ error }}</div>{% endif %}
+
+    <div class="drop" id="drop">
+      <div class="icon">📄</div>
+      <div>把账单文件拖到这里，或 <strong>点击选择文件</strong></div>
+      <div class="hint">支持 .xlsx / .xlsm / .csv，可一次选择多个文件，总大小不超过 {{ max_mb }} MB</div>
+    </div>
+    <input type="file" id="picker" name="files" multiple accept=".xlsx,.xlsm,.csv" hidden>
+
+    <div class="files" id="files"></div>
+
+    <div class="row">
+      <div class="field">
+        <label for="start">统计开始日期</label>
+        <input type="date" id="start" name="start" value="{{ start }}">
+      </div>
+      <div class="field">
+        <label for="end">统计结束日期</label>
+        <input type="date" id="end" name="end" value="{{ end }}">
+      </div>
+    </div>
+    <div class="tip">默认统计本月。留空则根据账单文件内的起止时间自动识别。</div>
+
+    <button class="submit" id="submit" type="submit" disabled>确认并开始整理</button>
+
+    <div class="rules">
+      <b>处理规则</b>
+      <ol>
+        <li>平台账单与微信支付重复时，清除微信支付侧记录；金额有差异的标注为疑似重复订单。</li>
+        <li>退款订单连同对应消费记录一并清除。</li>
+        <li>收入（收款/红包）与中性交易（信用卡还款/提现/充值）不计入消费。</li>
+        <li>输出明细清单、大额（≥100 元）清单、疑似重复、已剔除明细与汇总页。</li>
+      </ol>
+    </div>
+  </form>
+</div>
+
+<div class="mask" id="mask">
+  <div class="box">
+    <div class="spinner"></div>
+    <div>正在整理账单，请稍候…</div>
+  </div>
+</div>
+
+<script>
+  const drop = document.getElementById('drop');
+  const picker = document.getElementById('picker');
+  const fileBox = document.getElementById('files');
+  const submit = document.getElementById('submit');
+  const mask = document.getElementById('mask');
+  let chosen = [];
+
+  const fmtSize = (n) => n > 1048576 ? (n / 1048576).toFixed(1) + ' MB' : Math.max(1, Math.round(n / 1024)) + ' KB';
+
+  function render() {
+    fileBox.innerHTML = '';
+    chosen.forEach((f, i) => {
+      const row = document.createElement('div');
+      row.className = 'file';
+      const name = document.createElement('span');
+      name.className = 'name';
+      name.textContent = f.name;
+      const size = document.createElement('span');
+      size.className = 'size';
+      size.textContent = fmtSize(f.size);
+      const rm = document.createElement('button');
+      rm.className = 'rm';
+      rm.type = 'button';
+      rm.textContent = '×';
+      rm.addEventListener('click', () => { chosen.splice(i, 1); render(); });
+      row.append(name, size, rm);
+      fileBox.append(row);
+    });
+    fileBox.classList.toggle('show', chosen.length > 0);
+    submit.disabled = chosen.length === 0;
+    const dt = new DataTransfer();
+    chosen.forEach((f) => dt.items.add(f));
+    picker.files = dt.files;
+  }
+
+  function add(list) {
+    for (const f of list) {
+      if (!chosen.some((c) => c.name === f.name && c.size === f.size)) chosen.push(f);
+    }
+    render();
+  }
+
+  drop.addEventListener('click', () => picker.click());
+  picker.addEventListener('change', () => add(picker.files));
+
+  ['dragenter', 'dragover'].forEach((e) =>
+    drop.addEventListener(e, (ev) => { ev.preventDefault(); drop.classList.add('dragging'); }));
+  ['dragleave', 'drop'].forEach((e) =>
+    drop.addEventListener(e, (ev) => { ev.preventDefault(); drop.classList.remove('dragging'); }));
+  drop.addEventListener('drop', (ev) => add(ev.dataTransfer.files));
+
+  document.getElementById('form').addEventListener('submit', () => {
+    submit.disabled = true;
+    mask.classList.add('show');
+  });
+</script>
+</body>
+</html>

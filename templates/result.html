@@ -1,0 +1,113 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>账单整理 · 完成</title>
+<style>
+  :root {
+    --bg: #f5f6f8;
+    --card: #ffffff;
+    --line: #e3e6ec;
+    --text: #1a2028;
+    --muted: #6b7480;
+    --brand: #1f6feb;
+    --brand-dark: #1657bd;
+    --ok: #1a7f37;
+    --warn: #b42318;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; background: var(--bg); color: var(--text);
+    font: 15px/1.6 -apple-system, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
+    min-height: 100vh; padding: 40px 16px 60px;
+  }
+  .wrap { max-width: 760px; margin: 0 auto; }
+  .card {
+    background: var(--card); border: 1px solid var(--line); border-radius: 14px;
+    padding: 28px; box-shadow: 0 1px 2px rgba(16, 24, 40, .04);
+  }
+  .ok { display: flex; align-items: center; gap: 10px; margin-bottom: 4px; }
+  .ok .dot {
+    width: 26px; height: 26px; border-radius: 50%; background: #e7f6ec;
+    color: var(--ok); display: grid; place-items: center; font-size: 15px; font-weight: 700;
+  }
+  .ok h1 { font-size: 20px; margin: 0; }
+  .period { color: var(--muted); font-size: 14px; margin: 0 0 22px 36px; }
+  .stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; }
+  .stat { border: 1px solid var(--line); border-radius: 12px; padding: 14px 16px; background: #fbfcfe; }
+  .stat .k { font-size: 12px; color: var(--muted); margin-bottom: 4px; }
+  .stat .v { font-size: 21px; font-weight: 650; letter-spacing: .2px; }
+  .stat .v small { font-size: 12px; font-weight: 400; color: var(--muted); margin-left: 3px; }
+  .download {
+    display: block; text-align: center; margin-top: 22px; padding: 14px 16px;
+    background: var(--brand); color: #fff; border-radius: 10px; text-decoration: none;
+    font-size: 16px; font-weight: 600; transition: .18s;
+  }
+  .download:hover { background: var(--brand-dark); }
+  .meta { margin-top: 22px; padding-top: 18px; border-top: 1px solid var(--line); font-size: 13px; color: var(--muted); }
+  .meta b { color: var(--text); font-weight: 600; }
+  .meta div { margin-bottom: 6px; word-break: break-all; }
+  .warnline { color: var(--warn); }
+  .back { display: inline-block; margin-top: 18px; color: var(--brand); text-decoration: none; font-size: 14px; }
+  .back:hover { text-decoration: underline; }
+  @media (max-width: 560px) { .stats { grid-template-columns: repeat(2, 1fr); } }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="card">
+    <div class="ok"><span class="dot">✓</span><h1>账单整理完成</h1></div>
+    <p class="period">{{ result.period[0].strftime('%Y-%m-%d') }} ~ {{ result.period[1].strftime('%Y-%m-%d') }}</p>
+
+    <div class="stats">
+      <div class="stat">
+        <div class="k">消费笔数</div>
+        <div class="v">{{ result.count }}<small>笔</small></div>
+      </div>
+      <div class="stat">
+        <div class="k">消费合计</div>
+        <div class="v">¥{{ '{:,.2f}'.format(result.total) }}</div>
+      </div>
+      <div class="stat">
+        <div class="k">大额（≥100 元）</div>
+        <div class="v">{{ result.large_count }}<small>笔</small></div>
+      </div>
+      <div class="stat">
+        <div class="k">大额合计</div>
+        <div class="v">¥{{ '{:,.2f}'.format(result.large_total) }}</div>
+      </div>
+      <div class="stat">
+        <div class="k">平台/微信重复</div>
+        <div class="v">{{ result.duplicates }}<small>笔</small></div>
+      </div>
+      <div class="stat">
+        <div class="k">已剔除记录</div>
+        <div class="v">{{ result.removed }}<small>笔</small></div>
+      </div>
+    </div>
+
+    <a class="download" href="{{ url_for('download', token=token) }}">下载工作簿 {{ result.filename }}</a>
+
+    <div class="meta">
+      <div><b>识别账单：</b>{{ result.files | join('、') if result.files else '—' }}</div>
+      {% if result.suspected %}
+      <div><b>疑似重复订单：</b>{{ result.suspected }} 笔，已在工作簿「疑似重复」页列出，请核对。</div>
+      {% endif %}
+      {% if result.skipped %}
+      <div class="warnline"><b>跳过文件：</b>{{ result.skipped | join('；') }}</div>
+      {% endif %}
+      {% if unsupported %}
+      <div class="warnline"><b>忽略的不支持文件：</b>{{ unsupported | join('、') }}</div>
+      {% endif %}
+      {% if result.out_of_period %}
+      <div><b>周期外订单：</b>{{ result.out_of_period }} 笔，不在统计周期内已忽略。</div>
+      {% endif %}
+      <div>下载链接 {{ ttl_hours }} 小时内有效，过期后原始账单与结果文件会自动清除。</div>
+    </div>
+
+    <a class="back" href="{{ url_for('index') }}">← 继续整理下个月的账单</a>
+  </div>
+</div>
+</body>
+</html>

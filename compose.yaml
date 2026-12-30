@@ -1,0 +1,9 @@
+services:
+  bank-bill:
+    image: ghcr.io/ganzihai/bank:latest
+    container_name: bank-bill
+    ports:
+      - "8080:8080"
+    volumes:
+      - ./output:/data/output
+    restart: unless-stopped

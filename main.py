@@ -752,19 +752,12 @@ def _write_removed(writer, workbook, fmt, removed: pd.DataFrame):
 # --------------------------------------------------------------------------- #
 # 主流程
 # --------------------------------------------------------------------------- #
-def main() -> int:
-    parser = argparse.ArgumentParser(description="消费账单整理工具")
-    parser.add_argument("--input", default="/data/input", help="账单文件所在目录")
-    parser.add_argument("--output", default="/data/output", help="工作簿输出目录")
-    parser.add_argument("--start", help="统计开始日期，如 2026-12-01")
-    parser.add_argument("--end", help="统计结束日期，如 2026-12-31")
-    args = parser.parse_args()
-
-    input_dir = Path(args.input)
-    output_dir = Path(args.output)
+def process(input_dir, output_dir, start: str | None = None, end: str | None = None) -> dict:
+    """处理账单目录并生成工作簿，返回处理结果摘要。"""
+    input_dir = Path(input_dir)
+    output_dir = Path(output_dir)
     if not input_dir.is_dir():
-        print(f"[错误] 输入目录不存在：{input_dir}", file=sys.stderr)
-        return 2
+        raise FileNotFoundError(f"输入目录不存在：{input_dir}")
 
     texts = []
     for p in input_dir.rglob("*"):
@@ -776,12 +769,12 @@ def main() -> int:
 
     wx, plat, used, skipped = load_bills(input_dir)
     if wx.empty and plat.empty:
-        print("[错误] 未在输入目录中找到可识别的账单文件（微信支付/美团/京东/淘宝/1688）", file=sys.stderr)
-        return 3
+        raise ValueError("未找到可识别的账单文件（微信支付 / 美团 / 京东 / 淘宝 / 1688）")
 
-    period = None
-    if args.start and args.end:
-        period = (parse_dt(args.start), parse_dt(args.end))
+    if start and end:
+        period = (parse_dt(start), parse_dt(end))
+        if period[0] is None or period[1] is None:
+            raise ValueError("日期格式不正确，应为 2026-12-01 这样的格式")
     else:
         period = infer_period_from_text(texts)
     if period is None:
@@ -862,15 +855,50 @@ def main() -> int:
 
     total = round(float(consumption["金额"].sum()), 2) if not consumption.empty else 0.0
     large = consumption[consumption["金额"] >= 100] if not consumption.empty else consumption
+    return {
+        "path": out_path,
+        "filename": out_path.name,
+        "period": (start, end),
+        "files": used,
+        "skipped": skipped,
+        "count": len(consumption),
+        "total": total,
+        "large_count": len(large),
+        "large_total": round(float(large["金额"].sum()), 2) if len(large) else 0.0,
+        "duplicates": len(suspected_pairs),
+        "suspected": len(suspected_df),
+        "removed": len(removed_df),
+        "out_of_period": out_of_period,
+    }
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description="消费账单整理工具")
+    parser.add_argument("--input", default="/data/input", help="账单文件所在目录")
+    parser.add_argument("--output", default="/data/output", help="工作簿输出目录")
+    parser.add_argument("--start", help="统计开始日期，如 2026-12-01")
+    parser.add_argument("--end", help="统计结束日期，如 2026-12-31")
+    args = parser.parse_args()
+
+    try:
+        result = process(args.input, args.output, args.start, args.end)
+    except FileNotFoundError as exc:
+        print(f"[错误] {exc}", file=sys.stderr)
+        return 2
+    except ValueError as exc:
+        print(f"[错误] {exc}", file=sys.stderr)
+        return 3
+
+    start, end = result["period"]
     print(f"统计周期：{start:%Y-%m-%d} ~ {end:%Y-%m-%d}")
-    print(f"识别账单：{'、'.join(used) if used else '无'}")
-    if skipped:
-        print(f"跳过文件：{'；'.join(skipped)}")
-    print(f"消费记录：{len(consumption)} 笔，合计 {total:.2f} 元")
-    print(f"大额(≥100)：{len(large)} 笔，合计 {large['金额'].sum():.2f} 元" if len(large) else "大额(≥100)：0 笔")
-    print(f"平台/微信重复：{len(suspected_pairs)} 笔（其中金额不一致疑似重复 {len(suspected_df)} 笔）")
-    print(f"剔除记录：{len(removed_df)} 笔（收入/中性交易/退款/重复）")
-    print(f"工作簿已生成：{out_path}")
+    print(f"识别账单：{'、'.join(result['files']) if result['files'] else '无'}")
+    if result["skipped"]:
+        print(f"跳过文件：{'；'.join(result['skipped'])}")
+    print(f"消费记录：{result['count']} 笔，合计 {result['total']:.2f} 元")
+    print(f"大额(≥100)：{result['large_count']} 笔，合计 {result['large_total']:.2f} 元")
+    print(f"平台/微信重复：{result['duplicates']} 笔（其中金额不一致疑似重复 {result['suspected']} 笔）")
+    print(f"剔除记录：{result['removed']} 笔（收入/中性交易/退款/重复）")
+    print(f"工作簿已生成：{result['path']}")
     return 0
 
 
