@@ -1,0 +1,11 @@
+.git
+.gitignore
+.github
+__pycache__
+*.pyc
+*.xlsx
+*.xls
+*.csv
+input/
+output/
+out/
